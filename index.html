@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>正解のない放課後</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#fff3e7;background:#191523}
+*{box-sizing:border-box}body{margin:0}main{max-width:820px;margin:auto;padding:clamp(16px,5vw,48px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+h1{font-family:serif;font-size:clamp(23px,4.8vw,39px);margin:0}
+button{font:inherit;color:inherit;background:#34263c;border:1px solid #95788f;border-radius:8px;padding:.65rem 1rem;cursor:pointer}button:hover,button:focus-visible{background:#563650;outline:2px solid #ffe0ab;outline-offset:2px}
+.stage{min-height:230px;position:relative;isolation:isolate;display:grid;align-items:center;border:1px solid #7e5c72;border-radius:14px;overflow:hidden;background:linear-gradient(150deg,#483550,#bd675b 65%,#f3ac71)}
+.stage[data-phase="lunch"]{background:linear-gradient(150deg,#2b4677,#5885a8 68%,#d5b398)}
+.stage::before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-linear-gradient(90deg,transparent 0 22%,#30233c80 22% 24%),linear-gradient(0deg,#332539 0 23%,transparent 23% 77%,#30233c70 77%);transform:perspective(480px) rotateY(-12deg) scale(1.1)}
+#place{position:absolute;top:12px;left:15px;background:#221a2ddd;padding:4px 9px;border-radius:5px;font-size:.85rem}
+#choices{display:grid;justify-items:center;gap:9px;padding:44px 16px 20px}
+#choices button{background:#241a30eb;min-width:min(100%,21rem)}#choices button:hover{background:#563650}
+#dialogue{padding:18px 20px;margin-top:12px;min-height:160px;background:#261f33;border:1px solid #5b4761;border-radius:12px}
+#speaker{color:#ffc68e;font-weight:bold}#line{white-space:pre-line;line-height:1.75;margin:.5em 0}
+#notice{white-space:pre-line;color:#ffd69f;margin:.5em 0 0}
+footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px} [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>正解のない放課後</h1><button id="sound" type="button" aria-pressed="false">音を入れる</button></header>
+<section class="stage" id="stage" aria-label="教室">
+<span id="place"></span><div id="choices" aria-label="選択肢"></div>
+</section>
+<section id="dialogue" aria-live="polite" aria-atomic="true"><div id="speaker"></div><p id="line"></p><p id="notice" hidden></p></section>
+<footer><button id="next" type="button">次へ</button><button id="restart" type="button">昼休みからやり直す</button></footer>
+</main>
+<script>
+"use strict";
+const byId = (id) => document.getElementById(id);
+const stage = byId("stage");
+const options = byId("choices");
+const next = byId("next");
+const sound = byId("sound");
+let context;
+let act = "";
+let lines = [];
+let afterLines;
+let waiting = false;
+let waited = 0;
+
+function show(speaker, line, notice = "") {
+  byId("speaker").textContent = speaker;
+  byId("line").textContent = line;
+  byId("notice").textContent = notice;
+  byId("notice").hidden = !notice;
+}
+
+function scene(phase, place) {
+  stage.dataset.phase = phase;
+  byId("place").textContent = place;
+}
+
+function advance() {
+  if (lines.length) {
+    show(...lines.shift());
+    return;
+  }
+  next.hidden = true;
+  afterLines?.();
+}
+
+function play(script, done) {
+  lines = [...script];
+  afterLines = done;
+  next.hidden = false;
+  advance();
+}
+
+function choose(entries) {
+  options.replaceChildren();
+  for (const [label, action] of entries) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.type = "button";
+    button.addEventListener("click", () => {
+      waiting = false;
+      options.replaceChildren();
+      action();
+      (next.hidden ? byId("restart") : next).focus();
+    });
+    options.append(button);
+  }
+  options.firstElementChild?.focus();
+}
+
+function start() {
+  waiting = false;
+  act = "";
+  options.replaceChildren();
+  scene("lunch", "昼休み・教室");
+  play([["主人公", "昼休み。窓際にアオイがいる。すぐそばの床に、消しゴムが落ちている。"]], () => choose([
+    ["アオイに声をかける", () => lunch("promise")],
+    ["床の消しゴムを拾う", () => lunch("misread")]
+  ]));
+}
+
+function lunch(result) {
+  act = result;
+  if (act === "promise") {
+    play([["アオイ", "放課後、ちょっと話を聞いてくれる？"], ["主人公", "わかった、教室に残ってるよ。"]], afternoon);
+    return;
+  }
+  play([
+    ["", "靴を履き替えていたアオイの足元近くに消しゴムがある。"],
+    ["主人公", "あった。"],
+    ["", "消しゴムを拾って、小さく頷いた。顔を上げるとアオイと目が合い、彼女も小さく頷いた。"]
+  ], afternoon);
+}
+
+function afternoon() {
+  scene("afternoon", "放課後・教室");
+  play([["", "西日が机の端を照らしている。帰り支度を終えたアオイがこちらを向いた。"],
+    ["アオイ", "ねぇ……今日、このあと少しだけ時間ある？ ずっと言えなかったことがあって……"]], () => {
+      choose([
+        ["いいよ、どうしたの？", answerA],
+        ["ごめん、今日は用事があるんだ", answerB],
+        ["……もしかして、告白？", answerC]
+      ]);
+      waited = 0;
+      waiting = true;
+      heartbeat();
+    });
+}
+
+function answerA() {
+  const opener = ["主人公", "いいよ、どうしたの？"];
+  if (act === "promise") {
+    play([opener, ["アオイ", "うん。昼に言ってた話なんだけど……駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]]);
+    return;
+  }
+  play([opener,
+    ["アオイ", "……は？ 『どうしたの？』って、本気で言ってるの？ 昼、目が合って頷いてくれたじゃん。私が今日、左足の小指の爪を切ったって気づいてたんでしょ？"],
+    ["アオイ", "もういい、絶交！", "好感度 −120\n状態異常「左足の小指への無関心」"]
+  ]);
+}
+
+function answerB() {
+  play([
+    ["主人公", "ごめん、今日は用事があるんだ。"],
+    ["アオイ", "……わかった。無理言ってごめんね。気をつけて帰って。"],
+    ["", "アオイは教室を出ていった。校門へ向かうと、機動隊が待っていた。"],
+    ["隊長", "確保しろ！ 放課後の幼馴染の誘いを断った現行犯だ！"],
+    ["", "懲役15年の実刑判決を受けた。", "BAD END No.04「法の裁き」"]
+  ]);
+}
+
+function answerC() {
+  play([
+    ["主人公", "……もしかして、告白？"],
+    ["アオイ", "……えっ。あ、うん……実は、ずっと前から――"],
+    ["", "天井が吹き飛び、特殊部隊がアオイを回収していく。"],
+    ["謎の男", "ターゲットの『デレ』を確認。糖度超過につき緊急隔離する！"],
+    ["アオイ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」"]
+  ]);
+}
+
+function heartbeat() {
+  if (context?.state !== "running") return;
+  for (const delay of [0, .16]) {
+    const time = context.currentTime + delay;
+    const note = context.createOscillator();
+    const gain = context.createGain();
+    note.frequency.setValueAtTime(66, time);
+    gain.gain.setValueAtTime(.15, time);
+    gain.gain.exponentialRampToValueAtTime(.001, time + .15);
+    note.connect(gain).connect(context.destination);
+    note.start(time);
+    note.stop(time + .15);
+  }
+}
+
+sound.addEventListener("click", async () => {
+  if (context?.state === "running") {
+    await context.suspend();
+    sound.textContent = "音を入れる";
+    sound.setAttribute("aria-pressed", "false");
+    return;
+  }
+  if (!window.AudioContext) return;
+  context ??= new AudioContext();
+  await context.resume();
+  sound.textContent = "音を切る";
+  sound.setAttribute("aria-pressed", "true");
+});
+
+setInterval(() => {
+  if (!waiting || document.hidden) return;
+  waited++;
+  if (waited === 12) show("アオイ", "……聞こえてる？");
+  if (waited === 22) {
+    const hadFocus = options.contains(document.activeElement);
+    waiting = false;
+    options.replaceChildren();
+    show("アオイ", "……さっきから私の後ろばっかり見てるけど、何かあるの？");
+    if (hadFocus) byId("restart").focus();
+    return;
+  }
+  heartbeat();
+}, 1000);
+next.addEventListener("click", advance);
+byId("restart").addEventListener("click", () => {
+  start();
+  next.focus();
+});
+start();
+</script>
+</body>
+</html>
