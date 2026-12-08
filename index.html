@@ -10,11 +10,13 @@
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 h1{font-family:serif;font-size:clamp(23px,4.8vw,39px);margin:0}
 button{font:inherit;color:inherit;background:#34263c;border:1px solid #95788f;border-radius:8px;padding:.65rem 1rem;cursor:pointer}button:hover,button:focus-visible{background:#563650;outline:2px solid #ffe0ab;outline-offset:2px}
-.stage{min-height:230px;position:relative;isolation:isolate;display:grid;align-items:center;border:1px solid #7e5c72;border-radius:14px;overflow:hidden;background:linear-gradient(150deg,#483550,#bd675b 65%,#f3ac71)}
+.stage{min-height:clamp(330px,60vh,520px);position:relative;isolation:isolate;display:grid;align-items:center;border:1px solid #7e5c72;border-radius:14px;overflow:hidden;background:linear-gradient(150deg,#483550,#bd675b 65%,#f3ac71)}
 .stage[data-phase="lunch"]{background:linear-gradient(150deg,#2b4677,#5885a8 68%,#d5b398)}
 .stage::before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-linear-gradient(90deg,transparent 0 22%,#30233c80 22% 24%),linear-gradient(0deg,#332539 0 23%,transparent 23% 77%,#30233c70 77%);transform:perspective(480px) rotateY(-12deg) scale(1.1)}
-#place{position:absolute;top:12px;left:15px;background:#221a2ddd;padding:4px 9px;border-radius:5px;font-size:.85rem}
-#choices{display:grid;justify-items:center;gap:9px;padding:44px 16px 20px}
+.portrait{position:absolute;pointer-events:none;bottom:0;left:50%;height:94%;width:100%;object-fit:contain;transform:translateX(-50%);filter:drop-shadow(0 12px 14px #27162b80)}
+.stage[data-cast="both"] #silica{left:34%}.stage[data-cast="both"] #stella{left:66%}
+#place{z-index:2;position:absolute;top:12px;left:15px;background:#221a2ddd;padding:4px 9px;border-radius:5px;font-size:.85rem}
+#choices{z-index:1;align-self:end;display:grid;justify-items:center;gap:9px;padding:44px 16px 20px}
 #choices button{background:#241a30eb;min-width:min(100%,21rem)}#choices button:hover{background:#563650}
 #dialogue{padding:18px 20px;margin-top:12px;min-height:160px;background:#261f33;border:1px solid #5b4761;border-radius:12px}
 #speaker{color:#ffc68e;font-weight:bold}#line{white-space:pre-line;line-height:1.75;margin:.5em 0}
@@ -26,6 +28,8 @@ footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px} [hidden]{display:non
 <main>
 <header><h1>正解のない放課後</h1><button id="sound" type="button" aria-pressed="false">音を入れる</button></header>
 <section class="stage" id="stage" aria-label="教室">
+<img class="portrait" id="silica" src="assets/silica.webp" alt="" decoding="async">
+<img class="portrait" id="stella" src="assets/stella.webp" alt="" decoding="async" hidden>
 <span id="place"></span><div id="choices" aria-label="選択肢"></div>
 </section>
 <section id="dialogue" aria-live="polite" aria-atomic="true"><div id="speaker"></div><p id="line"></p><p id="notice" hidden></p></section>
@@ -45,14 +49,22 @@ let afterLines;
 let waiting = false;
 let waited = 0;
 
-function show(speaker, line, notice = "") {
+function show(speaker, line, notice = "", cast) {
+  if (cast) setCast(cast);
   byId("speaker").textContent = speaker;
   byId("line").textContent = line;
   byId("notice").textContent = notice;
   byId("notice").hidden = !notice;
 }
 
+function setCast(cast) {
+  stage.dataset.cast = cast;
+  byId("silica").hidden = cast === "none";
+  byId("stella").hidden = cast !== "both";
+}
+
 function scene(phase, place) {
+  setCast("silica");
   stage.dataset.phase = phase;
   byId("place").textContent = place;
 }
@@ -95,8 +107,8 @@ function start() {
   act = "";
   options.replaceChildren();
   scene("lunch", "昼休み・教室");
-  play([["主人公", "昼休み。窓際にアオイがいる。すぐそばの床に、消しゴムが落ちている。"]], () => choose([
-    ["アオイに声をかける", () => lunch("promise")],
+  play([["主人公", "昼休み。窓際にシリカがいる。すぐそばの床に、消しゴムが落ちている。"]], () => choose([
+    ["シリカに声をかける", () => lunch("promise")],
     ["床の消しゴムを拾う", () => lunch("misread")]
   ]));
 }
@@ -104,20 +116,20 @@ function start() {
 function lunch(result) {
   act = result;
   if (act === "promise") {
-    play([["アオイ", "放課後、ちょっと話を聞いてくれる？"], ["主人公", "わかった、教室に残ってるよ。"]], afternoon);
+    play([["シリカ", "放課後、ちょっと話を聞いてくれる？"], ["主人公", "わかった、教室に残ってるよ。"]], afternoon);
     return;
   }
   play([
-    ["", "靴を履き替えていたアオイの足元近くに消しゴムがある。"],
+    ["", "靴を履き替えていたシリカの足元近くに消しゴムがある。"],
     ["主人公", "あった。"],
-    ["", "消しゴムを拾って、小さく頷いた。顔を上げるとアオイと目が合い、彼女も小さく頷いた。"]
+    ["", "消しゴムを拾って、小さく頷いた。顔を上げるとシリカと目が合い、彼女も小さく頷いた。"]
   ], afternoon);
 }
 
 function afternoon() {
   scene("afternoon", "放課後・教室");
-  play([["", "西日が机の端を照らしている。帰り支度を終えたアオイがこちらを向いた。"],
-    ["アオイ", "ねぇ……今日、このあと少しだけ時間ある？ ずっと言えなかったことがあって……"]], () => {
+  play([["", "西日が机の端を照らしている。帰り支度を終えたシリカがこちらを向いた。"],
+    ["シリカ", "ねぇ……今日、このあと少しだけ時間ある？ ずっと言えなかったことがあって……"]], () => {
       choose([
         ["いいよ、どうしたの？", answerA],
         ["ごめん、今日は用事があるんだ", answerB],
@@ -132,20 +144,20 @@ function afternoon() {
 function answerA() {
   const opener = ["主人公", "いいよ、どうしたの？"];
   if (act === "promise") {
-    play([opener, ["アオイ", "うん。昼に言ってた話なんだけど……駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]]);
+    play([opener, ["シリカ", "うん。昼に言ってた話なんだけど……駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]]);
     return;
   }
   play([opener,
-    ["アオイ", "……は？ 『どうしたの？』って、本気で言ってるの？ 昼、目が合って頷いてくれたじゃん。私が今日、左足の小指の爪を切ったって気づいてたんでしょ？"],
-    ["アオイ", "もういい、絶交！", "好感度 −120\n状態異常「左足の小指への無関心」"]
+    ["シリカ", "……は？ 『どうしたの？』って、本気で言ってるの？ 昼、目が合って頷いてくれたじゃん。私が今日、左足の小指の爪を切ったって気づいてたんでしょ？"],
+    ["シリカ", "もういい、絶交！", "好感度 −120\n状態異常「左足の小指への無関心」"]
   ]);
 }
 
 function answerB() {
   play([
     ["主人公", "ごめん、今日は用事があるんだ。"],
-    ["アオイ", "……わかった。無理言ってごめんね。気をつけて帰って。"],
-    ["", "アオイは教室を出ていった。校門へ向かうと、機動隊が待っていた。"],
+    ["シリカ", "……わかった。無理言ってごめんね。気をつけて帰って。"],
+    ["", "シリカは教室を出ていった。校門へ向かうと、機動隊が待っていた。", "", "none"],
     ["隊長", "確保しろ！ 放課後の幼馴染の誘いを断った現行犯だ！"],
     ["", "懲役15年の実刑判決を受けた。", "BAD END No.04「法の裁き」"]
   ]);
@@ -154,10 +166,10 @@ function answerB() {
 function answerC() {
   play([
     ["主人公", "……もしかして、告白？"],
-    ["アオイ", "……えっ。あ、うん……実は、ずっと前から――"],
-    ["", "天井が吹き飛び、特殊部隊がアオイを回収していく。"],
-    ["謎の男", "ターゲットの『デレ』を確認。糖度超過につき緊急隔離する！"],
-    ["アオイ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」"]
+    ["シリカ", "……えっ。あ、うん……実は、ずっと前から――"],
+    ["", "天井が吹き飛び、特殊部隊が降りてくる。その先頭に、生徒会長のステラがいた。", "", "both"],
+    ["ステラ", "……糖度が基準値を超えましたので、この会話はここまでです。"],
+    ["シリカ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」"]
   ]);
 }
 
@@ -193,12 +205,12 @@ sound.addEventListener("click", async () => {
 setInterval(() => {
   if (!waiting || document.hidden) return;
   waited++;
-  if (waited === 12) show("アオイ", "……聞こえてる？");
+  if (waited === 12) show("シリカ", "……聞こえてる？");
   if (waited === 22) {
     const hadFocus = options.contains(document.activeElement);
     waiting = false;
     options.replaceChildren();
-    show("アオイ", "……さっきから私の後ろばっかり見てるけど、何かあるの？");
+    show("シリカ", "……さっきから私の後ろばっかり見てるけど、何かあるの？");
     if (hadFocus) byId("restart").focus();
     return;
   }
