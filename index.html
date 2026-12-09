@@ -11,7 +11,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 h1{font-family:serif;font-size:clamp(23px,4.8vw,39px);margin:0}
 button{font:inherit;color:inherit;background:#34263c;border:1px solid #95788f;border-radius:8px;padding:.65rem 1rem;cursor:pointer}button:hover,button:focus-visible{background:#563650;outline:2px solid #ffe0ab;outline-offset:2px}
 .stage{min-height:clamp(330px,60vh,520px);position:relative;isolation:isolate;display:grid;align-items:center;border:1px solid #7e5c72;border-radius:14px;overflow:hidden;background:linear-gradient(150deg,#483550,#bd675b 65%,#f3ac71)}
-.stage[data-phase="lunch"]{background:linear-gradient(150deg,#2b4677,#5885a8 68%,#d5b398)}
+.stage:is([data-phase="lunch"],[data-phase="class"]){background:linear-gradient(150deg,#2b4677,#5885a8 68%,#d5b398)}
 .stage::before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-linear-gradient(90deg,transparent 0 22%,#30233c80 22% 24%),linear-gradient(0deg,#332539 0 23%,transparent 23% 77%,#30233c70 77%);transform:perspective(480px) rotateY(-12deg) scale(1.1)}
 .portrait{position:absolute;pointer-events:none;bottom:0;left:50%;height:94%;width:100%;object-fit:contain;transform:translateX(-50%);filter:drop-shadow(0 12px 14px #27162b80)}
 .stage[data-cast="both"] #silica{left:34%}.stage[data-cast="both"] #stella{left:66%}
@@ -60,6 +60,8 @@ const mineboard = byId("mineboard");
 let context;
 let act = "";
 let ignored = false;
+let windowAct = "";
+let sawBag = false;
 let lines = [];
 let afterLines;
 let waiting = false;
@@ -75,12 +77,12 @@ function show(speaker, line, notice = "", cast) {
 
 function setCast(cast) {
   stage.dataset.cast = cast;
-  byId("silica").hidden = cast === "none";
-  byId("stella").hidden = cast !== "both";
+  byId("silica").hidden = cast !== "silica" && cast !== "both";
+  byId("stella").hidden = cast !== "stella" && cast !== "both";
 }
 
-function scene(phase, place) {
-  setCast("silica");
+function scene(phase, place, cast = "silica") {
+  setCast(cast);
   stage.dataset.phase = phase;
   byId("place").textContent = place;
 }
@@ -126,6 +128,8 @@ function start() {
   waiting = false;
   act = "";
   ignored = false;
+  windowAct = "";
+  sawBag = false;
   closeMinefield();
   stage.classList.remove("explosion");
   options.replaceChildren();
@@ -139,14 +143,71 @@ function start() {
 function lunch(result) {
   act = result;
   if (act === "promise") {
-    play([["シリカ", "放課後、ちょっと話を聞いてくれる？"], ["主人公", "わかった、教室に残ってるよ。"]], afternoon);
+    play([["シリカ", "放課後、ちょっと話を聞いてくれる？"], ["主人公", "わかった、教室に残ってるよ。"]], windowScene);
     return;
   }
   play([
     ["", "靴を履き替えていたシリカの足元近くに消しゴムがある。"],
     ["主人公", "あった。"],
     ["", "消しゴムを拾って、小さく頷いた。顔を上げるとシリカと目が合い、彼女も小さく頷いた。"]
-  ], afternoon);
+  ], windowScene);
+}
+
+function windowScene() {
+  scene("class", "午後の授業前・教室", "stella");
+  play([
+    ["", "昼休みが終わり、チャイムが鳴り始める。窓の近くでプリントを整理していたステラがこちらを見た。"],
+    ["ステラ", "少し風が強くなってきましたね。……すみません、そちらの窓を閉めてもらえますか？"]
+  ], () => choose([
+    ["窓を閉める", () => {
+      windowAct = "closed";
+      play([
+        ["主人公", "うん、わかった。"],
+        ["", "鍵までしっかり閉めた。"],
+        ["ステラ", "ありがとうございます。これでプリントが飛ばずに済みます。"]
+      ], packingUp);
+    }],
+    ["窓の外の鳥を眺める", () => {
+      windowAct = "bird";
+      play([
+        ["", "電線に止まったスズメが、妙なリズムで首を傾げているのを見ていた。"],
+        ["ステラ", "……聞いていませんね。結構です、自分で閉めます。"],
+        ["", "ステラは少しだけ呆れたように息をつき、自分で窓を閉めた。"]
+      ], packingUp);
+    }]
+  ]));
+}
+
+function packingUp() {
+  scene("afternoon", "帰り支度・教室");
+  play([
+    ["", "ホームルームが終わり、教室がざわつき始める。隣の席で帰り支度をしていたシリカが、小さな紙袋を急いでカバンに押し込んだ。"]
+  ], () => choose([
+    ["それ、何の袋？", () => {
+      sawBag = true;
+      play([
+        ["主人公", "それ、何の袋？"],
+        ["シリカ", "えっ、あ、これ？ ……駅前で買ったの。ちょっとね。"],
+        ["", "シリカは少し照れたようにカバンのファスナーを閉めた。"]
+      ], afternoon);
+    }],
+    ["何も言わずに自分のカバンを閉める", () => {
+      play([
+        ["", "人の持ち物をジロジロ見るのも悪いと思い、自分の教科書をカバンにしまった。"],
+        ["シリカ", "……ふぅ。"],
+        ["", "シリカは小さく息をついて、机の横の荷物を持ち上げた。"]
+      ], afternoon);
+    }]
+  ]));
+}
+
+function candyShop(prefix = "") {
+  const script = [["シリカ", prefix + "駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]];
+  if (sawBag) script.push(
+    ["シリカ", "……さっきカバンにしまった袋、あそこのやつなんだ。まだ少し残ってるけど。"],
+    ["主人公", "ああ、さっきの。"]
+  );
+  return script;
 }
 
 function afternoon() {
@@ -181,7 +242,7 @@ function answerA() {
     return;
   }
   if (act === "promise") {
-    play([opener, ["シリカ", "うん。昼に言ってた話なんだけど……駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]]);
+    play([opener, ...candyShop("うん。昼に言ってた話なんだけど……")]);
     return;
   }
   play([opener,
@@ -205,6 +266,7 @@ function answerC() {
     ["主人公", "……もしかして、告白？"],
     ["シリカ", "……えっ。あ、うん……実は、ずっと前から――"],
     ["", "天井が吹き飛び、特殊部隊が降りてくる。その先頭に、生徒会長のステラがいた。", "", "both"],
+    ...(windowAct === "bird" ? [["ステラ", "……昼も外ばかり見ていましたね。今はそれどころではありませんが。"]] : []),
     ["ステラ", "……糖度が基準値を超えましたので、この会話はここまでです。"],
     ["シリカ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」"]
   ]);
@@ -265,7 +327,7 @@ function startMinefield() {
         ["主人公", "ふう、危なかった……"],
         ["シリカ", "……急に黙り込んで何してたの？ 気持ち悪い。", "好感度が下がった。", "silica"],
         ["シリカ", "それでね。ずっと前から言おうと思ってたんだけど……"],
-        ["シリカ", "駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]
+        ...candyShop()
       ]);
       next.focus();
     }
