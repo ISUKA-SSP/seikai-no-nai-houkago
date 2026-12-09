@@ -21,8 +21,9 @@ button{font:inherit;color:inherit;background:#34263c;border:1px solid #95788f;bo
 #choices:empty{display:none}
 #minefield{z-index:1;justify-self:center;background:#241a30f5;border:1px solid #95788f;border-radius:12px;padding:14px;text-align:center}
 #minefield p{margin:0 0 8px}
-#mineboard{display:grid;grid-template-columns:repeat(5,clamp(36px,11vw,48px));gap:4px}
-#mineboard button{aspect-ratio:1;padding:0;font-weight:bold}
+#minefield{width:min(calc(100% - 16px),316px)}
+#mineboard{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#mineboard button{aspect-ratio:1;padding:0;min-width:0;font-weight:bold;touch-action:manipulation}
 #mineboard button[aria-disabled="true"]{background:#674a61;color:#fff3e7;cursor:default}
 .stage.explosion::after{content:"";position:absolute;inset:0;pointer-events:none;background:#e6342c;animation:flash .45s ease-out forwards}
 @keyframes flash{from{opacity:.8}to{opacity:0}}
@@ -31,11 +32,24 @@ button{font:inherit;color:inherit;background:#34263c;border:1px solid #95788f;bo
 #speaker{color:#ffc68e;font-weight:bold}#line{white-space:pre-line;line-height:1.75;margin:.5em 0}
 #notice{white-space:pre-line;color:#ffd69f;margin:.5em 0 0}
 footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px} [hidden]{display:none!important}
+#title-screen{display:grid;place-content:center;justify-items:center;gap:12px;min-height:65vh;text-align:center}
+#title-screen h1{font-size:clamp(30px,8vw,56px);margin-bottom:16px}
+#audio-status{margin:8px 0;color:#ffd69f}
+#keepsakes{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-inline-start:auto}
+#keepsakes span{position:relative;padding:6px 8px;cursor:help}
+#keepsakes span:is(:hover,:focus)::after{content:attr(aria-label);position:absolute;z-index:5;bottom:100%;right:0;width:max-content;max-width:65vw;padding:4px 8px;border-radius:5px;background:#34263c;color:#fff3e7;font-size:.8rem}
 </style>
 </head>
 <body>
 <main>
+<section id="title-screen">
+<h1>正解のない放課後 <small>β</small></h1>
+<button id="start-sound" type="button">はじめる（音あり）</button>
+<button id="start-silent" type="button">はじめる（音なし）</button>
+</section>
+<div id="game" hidden>
 <header><h1>正解のない放課後</h1><button id="sound" type="button" aria-pressed="false">音を入れる</button></header>
+<p id="audio-status" role="status" hidden></p>
 <section class="stage" id="stage" aria-label="教室">
 <img class="portrait" id="silica" src="assets/silica.webp" alt="" decoding="async">
 <img class="portrait" id="stella" src="assets/stella.webp" alt="" decoding="async" hidden>
@@ -46,7 +60,8 @@ footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px} [hidden]{display:non
 </section>
 </section>
 <section id="dialogue" aria-live="polite" aria-atomic="true"><div id="speaker"></div><p id="line"></p><p id="notice" hidden></p></section>
-<footer><button id="next" type="button">次へ</button><button id="restart" type="button">昼休みからやり直す</button></footer>
+<footer><button id="next" type="button">次へ</button><button id="restart" type="button">昼休みからやり直す</button><button id="restart-afternoon" type="button" hidden>放課後からやり直す</button><div id="keepsakes" role="group" aria-label="記念品" hidden></div></footer>
+</div>
 </main>
 <script>
 "use strict";
@@ -57,6 +72,20 @@ const next = byId("next");
 const sound = byId("sound");
 const minefield = byId("minefield");
 const mineboard = byId("mineboard");
+const restartAfternoon = byId("restart-afternoon");
+const tray = byId("keepsakes");
+const storageKey = "houkago.keepsakes";
+const keepsakes = new Map([
+  ["candy", ["🍬", "駄菓子"]],
+  ["toe", ["✂️", "左足の小指への無関心"]],
+  ["law", ["⛓️", "手錠"]],
+  ["can", ["🥫", "空き缶（スチール）"]],
+  ["chalk", ["🧱", "チョークの欠片"]],
+  ["license", ["📜", "危険物取扱者乙種第4類（仮）"]],
+  ["feather", ["🪶", "鳥の羽"]]
+]);
+const collected = new Set();
+let checkpoint;
 let context;
 let act = "";
 let ignored = false;
@@ -67,12 +96,46 @@ let afterLines;
 let waiting = false;
 let waited = 0;
 
-function show(speaker, line, notice = "", cast) {
+function addKeepsake(id) {
+  if (!keepsakes.has(id) || collected.has(id)) return;
+  collected.add(id);
+  const [icon, name] = keepsakes.get(id);
+  const item = document.createElement("span");
+  item.textContent = icon;
+  item.tabIndex = 0;
+  item.setAttribute("role", "img");
+  item.setAttribute("aria-label", name);
+  tray.append(item);
+  tray.hidden = false;
+}
+
+function loadKeepsakes() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved)) saved.forEach(addKeepsake);
+  } catch {
+    // Storage is optional.
+  }
+}
+
+function rememberEnding(id) {
+  restartAfternoon.hidden = false;
+  if (collected.has(id)) return;
+  addKeepsake(id);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify([...collected]));
+  } catch {
+    // Keep the record for this session.
+  }
+}
+
+function show(speaker, line, notice = "", cast, keepsake) {
   if (cast) setCast(cast);
   byId("speaker").textContent = speaker;
   byId("line").textContent = line;
   byId("notice").textContent = notice;
   byId("notice").hidden = !notice;
+  if (keepsake) rememberEnding(keepsake);
 }
 
 function setCast(cast) {
@@ -124,15 +187,20 @@ function choose(entries) {
   options.firstElementChild?.focus();
 }
 
-function start() {
+function clearScene() {
   waiting = false;
-  act = "";
+  waited = 0;
   ignored = false;
-  windowAct = "";
-  sawBag = false;
   closeMinefield();
   stage.classList.remove("explosion");
   options.replaceChildren();
+}
+
+function start() {
+  clearScene();
+  act = "";
+  windowAct = "";
+  sawBag = false;
   scene("lunch", "昼休み・教室");
   play([["主人公", "昼休み。窓際にシリカがいる。すぐそばの床に、消しゴムが落ちている。"]], () => choose([
     ["シリカに声をかける", () => lunch("promise")],
@@ -201,16 +269,19 @@ function packingUp() {
   ]));
 }
 
-function candyShop(prefix = "") {
+function candyShop(prefix = "", keepsake = "candy") {
   const script = [["シリカ", prefix + "駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]];
   if (sawBag) script.push(
     ["シリカ", "……さっきカバンにしまった袋、あそこのやつなんだ。まだ少し残ってるけど。"],
     ["主人公", "ああ、さっきの。"]
   );
+  script[script.length - 1][4] = keepsake;
   return script;
 }
 
 function afternoon() {
+  clearScene();
+  checkpoint = {act, windowAct, sawBag};
   scene("afternoon", "放課後・教室");
   play([["", "西日が机の端を照らしている。帰り支度を終えたシリカがこちらを向いた。"],
     ["シリカ", "ねぇ……今日、このあと少しだけ時間ある？ ずっと言えなかったことがあって……"]], afternoonChoices);
@@ -248,7 +319,7 @@ function answerA() {
   play([opener,
     ["シリカ", "……は？ 『どうしたの？』って、本気で言ってるの？ 昼、目が合って頷いてくれたじゃん。私が今日、左足の小指の爪を切ったって気づいてたんでしょ？"],
     ["シリカ", "そういえば、あのカドケシの最後の一角がどうなるかも、全然気にしてなかったよね。"],
-    ["シリカ", "もういい、絶交！", "好感度 −120\n状態異常「左足の小指への無関心」"]
+    ["シリカ", "もういい、絶交！", "好感度 −120\n状態異常「左足の小指への無関心」", undefined, "toe"]
   ]);
 }
 
@@ -258,7 +329,7 @@ function answerB() {
     ["シリカ", "……わかった。無理言ってごめんね。気をつけて帰って。"],
     ["", "シリカは教室を出ていった。校門へ向かうと、機動隊が待っていた。", "", "none"],
     ["隊長", "確保しろ！ 放課後の幼馴染の誘いを断った現行犯だ！"],
-    ["", "懲役15年の実刑判決を受けた。", "BAD END No.04「法の裁き」"]
+    ["", "懲役15年の実刑判決を受けた。", "BAD END No.04「法の裁き」", undefined, "law"]
   ]);
 }
 
@@ -269,7 +340,7 @@ function answerC() {
     ["", "天井が吹き飛び、特殊部隊が降りてくる。その先頭に、生徒会長のステラがいた。", "", "both"],
     ...(windowAct === "bird" ? [["ステラ", "……昼も外ばかり見ていましたね。今はそれどころではありませんが。"]] : []),
     ["ステラ", "……糖度が基準値を超えましたので、この会話はここまでです。"],
-    ["シリカ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」"]
+    ["シリカ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」", undefined, "can"]
   ]);
 }
 
@@ -324,7 +395,7 @@ function startMinefield() {
       closeMinefield();
       stage.classList.add("explosion");
       explosionSound();
-      play([["", "教室が爆散した。なお、今日の掃除当番は黒板の右端に書いてあった。", "BAD END No.09「地雷を踏んだ」", "none"]]);
+      play([["", "教室が爆散した。なお、今日の掃除当番は黒板の右端に書いてあった。", "BAD END No.09「地雷を踏んだ」", "none", "chalk"]]);
       next.focus();
       return;
     }
@@ -335,7 +406,7 @@ function startMinefield() {
         ["主人公", "ふう、危なかった……", "称号「危険物取扱者乙種第4類（仮）」を獲得しました。"],
         ["シリカ", "……急に黙り込んで何してたの？ 気持ち悪い。", "好感度が下がった。", "silica"],
         ["シリカ", "それでね。ずっと前から言おうと思ってたんだけど……"],
-        ...candyShop()
+        ...candyShop("", "license")
       ]);
       next.focus();
       return;
@@ -383,19 +454,40 @@ function heartbeat() {
   }
 }
 
-sound.addEventListener("click", async () => {
-  if (context?.state === "running") {
-    await context.suspend();
-    sound.textContent = "音を入れる";
-    sound.setAttribute("aria-pressed", "false");
-    return;
+async function setSound(enabled) {
+  const status = byId("audio-status");
+  status.hidden = true;
+  sound.disabled = true;
+  try {
+    if (enabled) {
+      context ??= new AudioContext();
+      await context.resume();
+    } else if (context) {
+      await context.suspend();
+    }
+  } catch {
+    status.textContent = "音を切り替えられませんでした。";
+    status.hidden = false;
+  } finally {
+    const playing = context?.state === "running";
+    sound.textContent = playing ? "音を切る" : "音を入れる";
+    sound.setAttribute("aria-pressed", String(playing));
+    sound.disabled = false;
   }
-  if (!window.AudioContext) return;
-  context ??= new AudioContext();
-  await context.resume();
-  sound.textContent = "音を切る";
-  sound.setAttribute("aria-pressed", "true");
-});
+}
+
+function enterGame(withSound) {
+  if (withSound) void setSound(true);
+  byId("title-screen").hidden = true;
+  byId("game").hidden = false;
+  loadKeepsakes();
+  start();
+  next.focus();
+}
+
+sound.addEventListener("click", () => setSound(context?.state !== "running"));
+byId("start-sound").addEventListener("click", () => enterGame(true));
+byId("start-silent").addEventListener("click", () => enterGame(false));
 
 setInterval(() => {
   if (!waiting || document.hidden) return;
@@ -406,8 +498,8 @@ setInterval(() => {
     const hadFocus = options.contains(document.activeElement);
     waiting = false;
     options.replaceChildren();
-    show("シリカ", "……さっきから私の後ろばっかり見てるけど、何かあるの？");
-    if (hadFocus) byId("restart").focus();
+    show("シリカ", "……さっきから私の後ろばっかり見てるけど、何かあるの？", "", undefined, "feather");
+    if (hadFocus) restartAfternoon.focus();
     return;
   }
   if (waited < 18) heartbeat();
@@ -417,7 +509,12 @@ byId("restart").addEventListener("click", () => {
   start();
   next.focus();
 });
-start();
+restartAfternoon.addEventListener("click", () => {
+  if (!checkpoint) return;
+  ({act, windowAct, sawBag} = checkpoint);
+  afternoon();
+  next.focus();
+});
 </script>
 </body>
 </html>
