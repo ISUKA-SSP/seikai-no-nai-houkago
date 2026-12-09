@@ -14,6 +14,6 @@
 
 ### ブラウザで遊ぶ
 
-GitHub Pagesでの公開を確認でき次第、プレイURLをここに掲載します。
+[正解のない放課後 β版をプレイ](https://isuka-ssp.github.io/seikai-no-nai-houkago/)
 
 手元で遊ぶ場合は[最新版のZIPをダウンロード](https://github.com/ISUKA-SSP/seikai-no-nai-houkago/archive/refs/heads/main.zip)し、展開したフォルダの `index.html` をブラウザで開いてください。
