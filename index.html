@@ -18,6 +18,15 @@ button{font:inherit;color:inherit;background:#34263c;border:1px solid #95788f;bo
 #place{z-index:2;position:absolute;top:12px;left:15px;background:#221a2ddd;padding:4px 9px;border-radius:5px;font-size:.85rem}
 #choices{z-index:1;align-self:end;display:grid;justify-items:center;gap:9px;padding:44px 16px 20px}
 #choices button{background:#241a30eb;min-width:min(100%,21rem)}#choices button:hover{background:#563650}
+#choices:empty{display:none}
+#minefield{z-index:1;justify-self:center;background:#241a30f5;border:1px solid #95788f;border-radius:12px;padding:14px;text-align:center}
+#minefield p{margin:0 0 8px}
+#mineboard{display:grid;grid-template-columns:repeat(5,clamp(36px,11vw,48px));gap:4px}
+#mineboard button{aspect-ratio:1;padding:0;font-weight:bold}
+#mineboard button[aria-disabled="true"]{background:#674a61;color:#fff3e7;cursor:default}
+.stage.explosion::after{content:"";position:absolute;inset:0;pointer-events:none;background:#e6342c;animation:flash .45s ease-out forwards}
+@keyframes flash{from{opacity:.8}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.stage.explosion::after{animation:none;opacity:.22}}
 #dialogue{padding:18px 20px;margin-top:12px;min-height:160px;background:#261f33;border:1px solid #5b4761;border-radius:12px}
 #speaker{color:#ffc68e;font-weight:bold}#line{white-space:pre-line;line-height:1.75;margin:.5em 0}
 #notice{white-space:pre-line;color:#ffd69f;margin:.5em 0 0}
@@ -31,6 +40,10 @@ footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px} [hidden]{display:non
 <img class="portrait" id="silica" src="assets/silica.webp" alt="" decoding="async">
 <img class="portrait" id="stella" src="assets/stella.webp" alt="" decoding="async" hidden>
 <span id="place"></span><div id="choices" aria-label="選択肢"></div>
+<section id="minefield" aria-label="マインスイーパー" hidden>
+<p>地雷以外のマスをすべて開ける</p>
+<div id="mineboard" role="group" aria-label="5×5、地雷4個"></div>
+</section>
 </section>
 <section id="dialogue" aria-live="polite" aria-atomic="true"><div id="speaker"></div><p id="line"></p><p id="notice" hidden></p></section>
 <footer><button id="next" type="button">次へ</button><button id="restart" type="button">昼休みからやり直す</button></footer>
@@ -42,8 +55,11 @@ const stage = byId("stage");
 const options = byId("choices");
 const next = byId("next");
 const sound = byId("sound");
+const minefield = byId("minefield");
+const mineboard = byId("mineboard");
 let context;
 let act = "";
+let ignored = false;
 let lines = [];
 let afterLines;
 let waiting = false;
@@ -75,7 +91,9 @@ function advance() {
     return;
   }
   next.hidden = true;
-  afterLines?.();
+  const done = afterLines;
+  afterLines = undefined;
+  done?.();
 }
 
 function play(script, done) {
@@ -95,7 +113,9 @@ function choose(entries) {
       waiting = false;
       options.replaceChildren();
       action();
-      (next.hidden ? byId("restart") : next).focus();
+      if (next.hidden && !minefield.hidden) mineboard.firstElementChild.focus();
+      else if (next.hidden) (options.firstElementChild ?? byId("restart")).focus();
+      else next.focus();
     });
     options.append(button);
   }
@@ -105,6 +125,9 @@ function choose(entries) {
 function start() {
   waiting = false;
   act = "";
+  ignored = false;
+  closeMinefield();
+  stage.classList.remove("explosion");
   options.replaceChildren();
   scene("lunch", "昼休み・教室");
   play([["主人公", "昼休み。窓際にシリカがいる。すぐそばの床に、消しゴムが落ちている。"]], () => choose([
@@ -129,20 +152,34 @@ function lunch(result) {
 function afternoon() {
   scene("afternoon", "放課後・教室");
   play([["", "西日が机の端を照らしている。帰り支度を終えたシリカがこちらを向いた。"],
-    ["シリカ", "ねぇ……今日、このあと少しだけ時間ある？ ずっと言えなかったことがあって……"]], () => {
-      choose([
-        ["いいよ、どうしたの？", answerA],
-        ["ごめん、今日は用事があるんだ", answerB],
-        ["……もしかして、告白？", answerC]
-      ]);
-      waited = 0;
-      waiting = true;
-      heartbeat();
-    });
+    ["シリカ", "ねぇ……今日、このあと少しだけ時間ある？ ずっと言えなかったことがあって……"]], afternoonChoices);
+}
+
+function afternoonChoices() {
+  choose([
+    ["いいよ、どうしたの？", answerA],
+    ["ごめん、今日は用事があるんだ", answerB],
+    ["……もしかして、告白？", answerC],
+    ["……ところで、今日の掃除当番って誰だっけ？", startMinefield],
+    ["窓の外の鳥を眺める", ignoreSilica]
+  ]);
+  waited = 0;
+  waiting = true;
+  heartbeat();
+}
+
+function ignoreSilica() {
+  ignored = true;
+  show("", "窓の外を鳥が横切った。シリカは言葉を切って、こちらを見ている。");
+  afternoonChoices();
 }
 
 function answerA() {
   const opener = ["主人公", "いいよ、どうしたの？"];
+  if (ignored) {
+    play([opener, ["シリカ", "……さっき言ったよ？ ずっと言えなかったことがあるって。聞いてなかったの？"]]);
+    return;
+  }
   if (act === "promise") {
     play([opener, ["シリカ", "うん。昼に言ってた話なんだけど……駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]]);
     return;
@@ -171,6 +208,91 @@ function answerC() {
     ["ステラ", "……糖度が基準値を超えましたので、この会話はここまでです。"],
     ["シリカ", "まだ『好き』って言ってないのにぃぃ！", "恋愛イベントが強制終了しました。\n報酬「空き缶（スチール）」"]
   ]);
+}
+
+function closeMinefield() {
+  minefield.hidden = true;
+  mineboard.replaceChildren();
+}
+
+function startMinefield() {
+  const width = 5;
+  const mineCount = 4;
+  const cells = Array.from({length: width ** 2}, () => document.createElement("button"));
+  const mines = new Set();
+  const revealed = new Set();
+
+  function neighbors(index) {
+    const x = index % width;
+    const y = Math.floor(index / width);
+    return cells.map((_, other) => other).filter((other) =>
+      other !== index && Math.abs(other % width - x) <= 1 &&
+      Math.abs(Math.floor(other / width) - y) <= 1
+    );
+  }
+
+  function reveal(index) {
+    if (revealed.has(index) || mines.has(index)) return;
+    revealed.add(index);
+    const nearby = neighbors(index);
+    const count = nearby.filter((other) => mines.has(other)).length;
+    cells[index].textContent = count || "";
+    cells[index].setAttribute("aria-disabled", "true");
+    cells[index].setAttribute("aria-label", `${index + 1}番、周囲の地雷${count}個`);
+    if (!count) nearby.forEach(reveal);
+  }
+
+  function open(index) {
+    if (!mines.size) {
+      const candidates = cells.map((_, other) => other).filter((other) => other !== index);
+      for (let i = 0; i < mineCount; i++) {
+        const pick = Math.floor(Math.random() * candidates.length);
+        mines.add(candidates.splice(pick, 1)[0]);
+      }
+    }
+    if (mines.has(index)) {
+      closeMinefield();
+      stage.classList.add("explosion");
+      explosionSound();
+      play([["", "教室が爆散した。掃除当番は結局わからなかった。", "BAD END No.09「地雷を踏んだ」", "none"]]);
+      next.focus();
+      return;
+    }
+    reveal(index);
+    if (revealed.size === cells.length - mineCount) {
+      closeMinefield();
+      play([
+        ["主人公", "ふう、危なかった……"],
+        ["シリカ", "……急に黙り込んで何してたの？ 気持ち悪い。", "好感度が下がった。", "silica"],
+        ["シリカ", "それでね。ずっと前から言おうと思ってたんだけど……"],
+        ["シリカ", "駅前の駄菓子屋、今度の日曜で閉まるんだって。最後に一緒に行かない？"]
+      ]);
+      next.focus();
+    }
+  }
+
+  cells.forEach((cell, index) => {
+    cell.type = "button";
+    cell.setAttribute("aria-label", `${index + 1}番、未開封`);
+    cell.addEventListener("click", () => open(index));
+  });
+  mineboard.replaceChildren(...cells);
+  minefield.hidden = false;
+  show("ステラ", "会話の地雷率が高すぎます。手動で解除してください。", "", "both");
+}
+
+function explosionSound() {
+  if (context?.state !== "running") return;
+  const length = Math.floor(context.sampleRate * .4);
+  const buffer = context.createBuffer(1, length, context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    samples[i] = (Math.random() * 2 - 1) * .25 * (1 - i / length) ** 2;
+  }
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(context.destination);
+  source.start();
 }
 
 function heartbeat() {
