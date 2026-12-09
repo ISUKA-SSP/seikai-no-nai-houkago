@@ -149,7 +149,7 @@ function lunch(result) {
   play([
     ["", "靴を履き替えていたシリカの足元近くに消しゴムがある。"],
     ["主人公", "あった。"],
-    ["", "消しゴムを拾って、小さく頷いた。顔を上げるとシリカと目が合い、彼女も小さく頷いた。"]
+    ["", "拾ったのはカドケシだった。28個ある角のうち、27個が丸くなっている。小さく頷いて顔を上げるとシリカと目が合い、彼女も小さく頷いた。"]
   ], windowScene);
 }
 
@@ -163,7 +163,7 @@ function windowScene() {
       windowAct = "closed";
       play([
         ["主人公", "うん、わかった。"],
-        ["", "鍵までしっかり閉めた。"],
+        ["", "クレセント錠を回す。途中で金具が軽く擦れ、最後に指先へ小さなクリックが返った。"],
         ["ステラ", "ありがとうございます。これでプリントが飛ばずに済みます。"]
       ], packingUp);
     }],
@@ -181,7 +181,7 @@ function windowScene() {
 function packingUp() {
   scene("afternoon", "帰り支度・教室");
   play([
-    ["", "ホームルームが終わり、教室がざわつき始める。隣の席で帰り支度をしていたシリカが、小さな紙袋を急いでカバンに押し込んだ。"]
+    ["", "ホームルームが終わり、教室がざわつき始める。隣の席で帰り支度をしていたシリカが、小さな紙袋を急いでカバンに押し込んだ。袋の中で、何かがかすかにパチパチ鳴った。"]
   ], () => choose([
     ["それ、何の袋？", () => {
       sawBag = true;
@@ -247,6 +247,7 @@ function answerA() {
   }
   play([opener,
     ["シリカ", "……は？ 『どうしたの？』って、本気で言ってるの？ 昼、目が合って頷いてくれたじゃん。私が今日、左足の小指の爪を切ったって気づいてたんでしょ？"],
+    ["シリカ", "そういえば、あのカドケシの最後の一角がどうなるかも、全然気にしてなかったよね。"],
     ["シリカ", "もういい、絶交！", "好感度 −120\n状態異常「左足の小指への無関心」"]
   ]);
 }
@@ -283,6 +284,12 @@ function startMinefield() {
   const cells = Array.from({length: width ** 2}, () => document.createElement("button"));
   const mines = new Set();
   const revealed = new Set();
+  let moves = 0;
+  const reactions = new Map([
+    [2, "……ねぇ、今なんか指動かしてない？"],
+    [5, "……怖いんだけど。"],
+    [8, "せめてこっち見てよ。"]
+  ]);
 
   function neighbors(index) {
     const x = index % width;
@@ -305,6 +312,7 @@ function startMinefield() {
   }
 
   function open(index) {
+    if (revealed.has(index)) return;
     if (!mines.size) {
       const candidates = cells.map((_, other) => other).filter((other) => other !== index);
       for (let i = 0; i < mineCount; i++) {
@@ -316,7 +324,7 @@ function startMinefield() {
       closeMinefield();
       stage.classList.add("explosion");
       explosionSound();
-      play([["", "教室が爆散した。掃除当番は結局わからなかった。", "BAD END No.09「地雷を踏んだ」", "none"]]);
+      play([["", "教室が爆散した。なお、今日の掃除当番は黒板の右端に書いてあった。", "BAD END No.09「地雷を踏んだ」", "none"]]);
       next.focus();
       return;
     }
@@ -324,13 +332,16 @@ function startMinefield() {
     if (revealed.size === cells.length - mineCount) {
       closeMinefield();
       play([
-        ["主人公", "ふう、危なかった……"],
+        ["主人公", "ふう、危なかった……", "称号「危険物取扱者乙種第4類（仮）」を獲得しました。"],
         ["シリカ", "……急に黙り込んで何してたの？ 気持ち悪い。", "好感度が下がった。", "silica"],
         ["シリカ", "それでね。ずっと前から言おうと思ってたんだけど……"],
         ...candyShop()
       ]);
       next.focus();
+      return;
     }
+    const reaction = reactions.get(++moves);
+    if (reaction) show("シリカ", reaction);
   }
 
   cells.forEach((cell, index) => {
@@ -390,6 +401,7 @@ setInterval(() => {
   if (!waiting || document.hidden) return;
   waited++;
   if (waited === 12) show("シリカ", "……聞こえてる？");
+  if (waited === 17) options.firstElementChild.textContent += "（押して）";
   if (waited === 22) {
     const hadFocus = options.contains(document.activeElement);
     waiting = false;
@@ -398,7 +410,7 @@ setInterval(() => {
     if (hadFocus) byId("restart").focus();
     return;
   }
-  heartbeat();
+  if (waited < 18) heartbeat();
 }, 1000);
 next.addEventListener("click", advance);
 byId("restart").addEventListener("click", () => {
